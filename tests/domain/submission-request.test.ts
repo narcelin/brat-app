@@ -240,11 +240,24 @@ describe('validateSubmissionRequest — trim', () => {
 
 describe('submission pathnames', () => {
   it('derives a key inside the player’s own directory for the objective', () => {
-    expect(submissionPathname(7, 'user_abc', 'mp4')).toBe('submissions/7/user_abc/proof.mp4')
+    expect(submissionPathname(7, 'user_abc', 'mp4', 'a1b2')).toBe(
+      'submissions/7/user_abc/proof-a1b2.mp4',
+    )
+  })
+
+  it('strips anything but alphanumerics from the suffix too', () => {
+    expect(submissionPathname(7, 'user_abc', 'mp4', '../x')).toBe(
+      'submissions/7/user_abc/proof-x.mp4',
+    )
+  })
+
+  it('always lands somewhere isOwnSubmissionPathname accepts', () => {
+    const key = submissionPathname(7, 'user_abc', '../../evil', '../../')
+    expect(isOwnSubmissionPathname(key, 7, 'user_abc')).toBe(true)
   })
 
   it('strips anything but alphanumerics from a caller-supplied extension', () => {
-    expect(submissionPathname(7, 'user_abc', '../../evil')).toBe(
+    expect(submissionPathname(7, 'user_abc', '../../evil', '')).toBe(
       'submissions/7/user_abc/proof.evil',
     )
   })
@@ -291,7 +304,7 @@ describe('supersededPathname', () => {
     expect(supersededPathname(null, NEW)).toBeNull()
   })
 
-  // THE DANGEROUS CASE. `addRandomSuffix` currently makes every upload a new
+  // THE DANGEROUS CASE. The upload route's random suffix currently makes every upload a new
   // key, but if that is ever turned off a replacement reuses the same key —
   // and deleting it would destroy the media the row now points at, leaving a
   // submission that looks fine in the database and 404s for every viewer.

@@ -51,3 +51,6 @@ skills-lock.json
 
 # /founder skill output (pricing notes, facts)
 /founder/
+
+# Committed on purpose: the template for the env files above. No secrets.
+!.env.example

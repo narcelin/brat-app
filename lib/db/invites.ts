@@ -66,7 +66,7 @@ export async function revokeInvite(code: string): Promise<void> {
   await sql`UPDATE invites SET revoked_at = now() WHERE code = ${code} AND revoked_at IS NULL`
 }
 
-/** Admits a signed-in Clerk user, if the code will still admit anyone.
+/** Admits a signed-in user, if the code will still admit anyone.
  *
  *  One statement, deliberately. A `users` row IS admission, so it cannot be
  *  written before the code is checked, and the redemption cannot be written
@@ -86,7 +86,6 @@ export async function redeemInvite(
   code: string,
   userId: string,
   displayName: string,
-  avatarUrl: string | null,
 ): Promise<boolean> {
   const rows = (await sql`
     WITH live AS (
@@ -103,8 +102,8 @@ export async function redeemInvite(
       WHERE (SELECT count(*) FROM invite_redemptions r WHERE r.code = l.code) < l.max_uses
     ),
     admitted AS (
-      INSERT INTO users (id, display_name, avatar_url)
-      SELECT ${userId}, ${displayName}, ${avatarUrl} FROM admissible
+      INSERT INTO users (id, display_name)
+      SELECT ${userId}, ${displayName} FROM admissible
       ON CONFLICT (id) DO NOTHING
       RETURNING id
     )
@@ -115,4 +114,17 @@ export async function redeemInvite(
   `) as { code: string }[]
 
   return rows.length > 0
+}
+
+/** Admits an admin without a code.
+ *
+ *  Inviting someone needs a player row (invites.created_by), and a player row
+ *  needs an invite — so on a fresh database the first admin could never get
+ *  in. Admin is a server-set flag on the session (lib/auth/is-admin.ts), so
+ *  letting it stand in for a code opens nothing a stranger can reach. */
+export async function admitAdmin(userId: string, displayName: string): Promise<void> {
+  await sql`
+    INSERT INTO users (id, display_name) VALUES (${userId}, ${displayName})
+    ON CONFLICT (id) DO NOTHING
+  `
 }

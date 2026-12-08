@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   }
 
   // Forcing a week's state decides when everyone's proof is revealed, so this
-  // is checked against Clerk on the server. A client claim means nothing.
+  // is checked against the signed session token on the server. A client claim means nothing.
   if (!(await isAdmin())) {
     return NextResponse.json({ error: 'Not an admin' }, { status: 403 })
   }

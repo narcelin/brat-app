@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Mock every collaborator so this exercises the route handler itself, with
-// no HTTP session, no database, and no blob store — just the branching
+// no HTTP session, no database, and no Storage — just the branching
 // logic that decides which status a caller sees.
 vi.mock('../../lib/auth/current-player', () => ({
   currentPlayer: vi.fn(),
@@ -9,13 +9,15 @@ vi.mock('../../lib/auth/current-player', () => ({
 vi.mock('../../lib/db/media', () => ({
   findMediaOwner: vi.fn(),
 }))
-vi.mock('@vercel/blob', () => ({
-  get: vi.fn(),
+const createSignedUrl = vi.fn()
+vi.mock('../../lib/supabase/admin', () => ({
+  mediaBucket: () => ({ createSignedUrl }),
 }))
+const get = vi.fn()
+vi.stubGlobal('fetch', get)
 
 import { currentPlayer } from '../../lib/auth/current-player'
 import { findMediaOwner } from '../../lib/db/media'
-import { get } from '@vercel/blob'
 import { GET } from '../../app/api/media/[...pathname]/route'
 
 const player = { id: 'bob', displayName: 'Bob', avatarUrl: null, avatarSeed: null }
@@ -32,31 +34,30 @@ describe('GET /api/media/[...pathname]', () => {
   // route made — never from a missing mock. Without this the "refused" case
   // 404s through the `if (!blob)` branch and the reveal check could be
   // deleted outright with the suite still green.
-  const realBlob = () => ({
-    statusCode: 200,
-    stream: new ReadableStream(),
-    headers: new Headers({ 'content-type': 'video/mp4' }),
-  })
+  const realBlob = () =>
+    new Response(new ReadableStream(), {
+      status: 200,
+      headers: { 'content-type': 'video/mp4' },
+    })
 
-  // What the blob store hands back when a Range header was forwarded to it:
-  // a genuine 206 partial response, still labelled statusCode 200 by the
-  // SDK (which collapses any 2xx onto that field) — Content-Range is the
-  // only thing that actually says "this is a partial response".
-  const partialBlob = () => ({
-    statusCode: 200,
-    stream: new ReadableStream(),
-    headers: new Headers({
-      'content-type': 'video/mp4',
-      'content-range': 'bytes 0-99/1000',
-      'content-length': '100',
-    }),
-  })
+  // What Storage hands back when a Range header was forwarded to it.
+  const partialBlob = () =>
+    new Response(new ReadableStream(), {
+      status: 206,
+      headers: {
+        'content-type': 'video/mp4',
+        'content-range': 'bytes 0-99/1000',
+        'content-length': '100',
+      },
+    })
 
   beforeEach(() => {
     vi.mocked(currentPlayer).mockReset()
     vi.mocked(findMediaOwner).mockReset()
-    vi.mocked(get).mockReset()
-    vi.mocked(get).mockResolvedValue(realBlob() as never)
+    get.mockReset()
+    get.mockImplementation(async () => realBlob())
+    createSignedUrl.mockReset()
+    createSignedUrl.mockResolvedValue({ data: { signedUrl: 'https://storage.invalid/signed' }, error: null })
   })
 
   it('reports an unknown path and a refused-but-existing path identically', async () => {
@@ -128,16 +129,17 @@ describe('GET /api/media/[...pathname]', () => {
       weekState: 'SUBMITTING',
       mediaPathname: 'submissions/1/bob/proof.mp4',
     })
-    vi.mocked(get).mockResolvedValue(partialBlob() as never)
+    get.mockImplementation(async () => partialBlob())
 
     const res = await call('submissions/1/bob/proof.mp4', { Range: 'bytes=0-99' })
 
     expect(res.status).toBe(206)
     expect(res.headers.get('Content-Range')).toBe('bytes 0-99/1000')
     expect(res.headers.get('Accept-Ranges')).toBe('bytes')
-    // The Range header itself must have reached the blob store.
-    expect(vi.mocked(get)).toHaveBeenCalledWith(
-      'submissions/1/bob/proof.mp4',
+    // The Range header itself must have reached Storage.
+    expect(createSignedUrl).toHaveBeenCalledWith('submissions/1/bob/proof.mp4', 60)
+    expect(get).toHaveBeenCalledWith(
+      'https://storage.invalid/signed',
       expect.objectContaining({ headers: { range: 'bytes=0-99' } }),
     )
   })
@@ -169,5 +171,19 @@ describe('GET /api/media/[...pathname]', () => {
 
     expect(res.status).toBe(404)
     expect(get).not.toHaveBeenCalled()
+    expect(createSignedUrl).not.toHaveBeenCalled()
+  })
+
+  it('404s rather than serving an empty body when Storage has no such file', async () => {
+    vi.mocked(currentPlayer).mockResolvedValue(player)
+    vi.mocked(findMediaOwner).mockResolvedValue({
+      userId: 'bob',
+      weekState: 'SUBMITTING',
+      mediaPathname: 'submissions/1/bob/proof.mp4',
+    })
+    get.mockImplementation(async () => new Response('missing', { status: 400 }))
+
+    const res = await call('submissions/1/bob/proof.mp4')
+    expect(res.status).toBe(404)
   })
 })

@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
-import { SignInButton } from '@clerk/nextjs'
 import { currentAccess } from '../../lib/auth/current-player'
 import { JoinForm } from '../../components/JoinForm'
+import { SignIn } from '../../components/SignIn'
+import { isAdminRole } from '../../lib/domain/player-name'
 
 /** The invite gate. Everyone signed in without a player row lands here,
  *  whether they followed an invite link or found the site and signed up. The
@@ -24,9 +25,7 @@ export default async function JoinPage({
           <h1>Brat Olympics</h1>
           <p className="sub">Sign in first, then enter your invite code.</p>
         </header>
-        <SignInButton mode="modal">
-          <button className="btn">Sign in</button>
-        </SignInButton>
+        <SignIn next={c ? `/join?c=${encodeURIComponent(c)}` : '/join'} />
       </main>
     )
   }
@@ -36,11 +35,11 @@ export default async function JoinPage({
       <header>
         <h1>invite only</h1>
         <p className="sub">
-          You are signed in as <b>{access.identity.displayName}</b>, but this is a
-          private game. Enter the code you were sent.
+          You are signed in as <b>{access.identity.email ?? 'a new account'}</b>, but this
+          is a private game. Pick a name and enter the code you were sent.
         </p>
       </header>
-      <JoinForm initialCode={c ?? ''} />
+      <JoinForm initialCode={c ?? ''} isAdmin={isAdminRole(access.identity.role)} />
     </main>
   )
 }

@@ -8,7 +8,7 @@ export default function PrivacyPolicyPage() {
     <main className="screen">
       <header>
         <h1>Privacy Policy</h1>
-        <p className="sub">Effective September 6, 2026 · brats.anico.dev</p>
+        <p className="sub">Effective December 8, 2026 · brats.anico.dev</p>
       </header>
 
       <div className="legal">
@@ -21,8 +21,8 @@ export default function PrivacyPolicyPage() {
             you know exactly what&apos;s stored and why before you use it.
           </p>
           <p>
-            The honest caveat: the app is built on Clerk (sign-in), Vercel (hosting + file
-            storage), and Neon (database) — so some of your information sits on infrastructure I
+            The honest caveat: the app is built on Supabase (sign-in, database and file
+            storage) and Vercel (hosting) — so some of your information sits on infrastructure I
             don&apos;t personally control, governed by those companies&apos; own privacy
             policies as well as this one. That&apos;s the whole picture; there&apos;s nothing
             else going on behind it.
@@ -56,23 +56,23 @@ export default function PrivacyPolicyPage() {
             <tbody>
               <tr>
                 <td>Account &amp; identity</td>
-                <td>Email address, name, sign-in/session data</td>
-                <td>Clerk</td>
+                <td>Email address, sign-in/session data</td>
+                <td>Supabase Auth</td>
               </tr>
               <tr>
                 <td>Player profile</td>
                 <td>Display name, chosen avatar (from a fixed set of presets — not a photo of you)</td>
-                <td>Neon (Postgres)</td>
+                <td>Supabase (Postgres)</td>
               </tr>
               <tr>
                 <td>Submissions</td>
                 <td>Photos and short videos you record in-app as proof, plus timestamps and which objective they&apos;re for</td>
-                <td>Vercel Blob</td>
+                <td>Supabase Storage</td>
               </tr>
               <tr>
                 <td>Game activity</td>
                 <td>Your votes, rankings, and resulting scores</td>
-                <td>Neon (Postgres)</td>
+                <td>Supabase (Postgres)</td>
               </tr>
               <tr>
                 <td>Basic request logs</td>
@@ -110,19 +110,14 @@ export default function PrivacyPolicyPage() {
           <p>Brapids runs on infrastructure operated by other companies, each of which processes some of your data under their own privacy policy in addition to this one:</p>
           <ul>
             <li>
-              <b>Clerk</b> (authentication) — handles your email, sign-in credentials, and
-              session security. See{' '}
-              <a href="https://clerk.com/legal/privacy" target="_blank" rel="noopener noreferrer">Clerk&apos;s Privacy Policy</a>.
+              <b>Supabase</b> (authentication, database and file storage) — handles your
+              email and sign-in sessions, stores game data such as your profile, votes and
+              scores, and stores the photos/videos you submit. See{' '}
+              <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase&apos;s Privacy Policy</a>.
             </li>
             <li>
-              <b>Vercel</b> (hosting, and Vercel Blob for file storage) — serves the app and
-              stores the photos/videos you submit, plus standard server request logs. See{' '}
+              <b>Vercel</b> (hosting) — serves the app, plus standard server request logs. See{' '}
               <a href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">Vercel&apos;s Privacy Policy</a>.
-            </li>
-            <li>
-              <b>Neon</b> (database, provisioned via the Vercel Marketplace) — stores game data
-              such as your profile, submissions metadata, votes, and scores. See{' '}
-              <a href="https://neon.com/privacy-policy" target="_blank" rel="noopener noreferrer">Neon&apos;s Privacy Policy</a>.
             </li>
           </ul>
           <p>
@@ -158,9 +153,9 @@ export default function PrivacyPolicyPage() {
         <section>
           <h2>9. Security</h2>
           <p>
-            Access is limited to invited, authenticated players, and sign-in is handled by Clerk
-            rather than a custom, hand-rolled login system. Submitted media is served through
-            Vercel&apos;s storage infrastructure. This is a hobby project maintained by one
+            Access is limited to invited, authenticated players, and sign-in is handled by
+            Supabase rather than a custom, hand-rolled login system. Submitted media sits in a
+            private storage bucket and is only served after the app checks you may see it. This is a hobby project maintained by one
             person on a best-effort basis — reasonable care is taken, but no system is
             guaranteed unbreakable, and no warranty of absolute security is made.
           </p>

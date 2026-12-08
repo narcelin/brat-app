@@ -11,14 +11,14 @@
  *  production.
  *
  *  Runs once, before any test file. */
-import { neon } from '@neondatabase/serverless'
+import postgres from 'postgres'
 
 const PROVISION = `
-Integration tests need their own Neon branch. To provision one:
+Integration tests need their own throwaway Postgres. To provision one:
 
-  neon branch create --name test
-  neon connection-string test > /dev/null   # then write it to .env.test.local
-  node --env-file=.env.test.local db/apply.mjs db/schema.sql db/test-branch.sql
+  docker run -d --name brat-test -e POSTGRES_PASSWORD=test -p 54329:5432 postgres:17
+  echo 'DATABASE_URL=postgres://postgres:test@localhost:54329/postgres' > .env.test.local
+  npm run db:apply:test
 
 See docs/TESTING.md.
 `
@@ -31,7 +31,7 @@ export async function setup() {
     )
   }
 
-  const sql = neon(url)
+  const sql = postgres(url, { prepare: false, max: 1 })
 
   let marked = false
   try {
@@ -41,6 +41,8 @@ export async function setup() {
     // Missing table, missing database, no permission — all mean "not a
     // database we have been told is safe to write to". Fail closed.
     marked = false
+  } finally {
+    await sql.end()
   }
 
   if (!marked) {

@@ -8,7 +8,7 @@ export default function TermsOfServicePage() {
     <main className="screen">
       <header>
         <h1>Terms of Service</h1>
-        <p className="sub">Effective September 6, 2026 · brats.anico.dev</p>
+        <p className="sub">Effective December 8, 2026 · brats.anico.dev</p>
       </header>
 
       <div className="legal">
@@ -21,8 +21,8 @@ export default function TermsOfServicePage() {
           </p>
           <p>
             I&apos;m not trying to collect your data or make money off it. But the app runs on
-            top of other people&apos;s infrastructure — Clerk handles sign-in, Vercel hosts the
-            app and stores your photos and videos, Neon holds the database — so some of your
+            top of other people&apos;s infrastructure — Supabase handles sign-in, the database
+            and your photos and videos, and Vercel hosts the app — so some of your
             information necessarily passes through their systems too. This document exists so
             that&apos;s on the record, and so everyone&apos;s expectations (including mine) are
             clear before anyone posts anything embarrassing.
@@ -64,9 +64,9 @@ export default function TermsOfServicePage() {
         <section>
           <h2>3. Your account</h2>
           <p>
-            Accounts are created and authenticated through Clerk, a third-party identity
-            provider. Your sign-in credentials and session are managed by Clerk, not stored
-            directly by Brapids.
+            Accounts are created and authenticated through Supabase Auth, a third-party
+            identity provider. You sign in with a one-time code sent to your email; your
+            session is managed by Supabase.
           </p>
           <ul>
             <li>One account per person. Don&apos;t share your login or post on someone else&apos;s behalf.</li>
@@ -126,9 +126,8 @@ export default function TermsOfServicePage() {
           <h2>7. Who else touches this</h2>
           <p>Brapids is built on hosted infrastructure the operator doesn&apos;t own or control:</p>
           <ul>
-            <li><b>Clerk</b> — authentication and account sign-in</li>
-            <li><b>Vercel</b> — application hosting, plus file storage (Vercel Blob) for the photos and videos you submit</li>
-            <li><b>Neon</b> — the Postgres database that stores game data, provisioned through Vercel</li>
+            <li><b>Supabase</b> — account sign-in, the Postgres database that stores game data, and file storage for the photos and videos you submit</li>
+            <li><b>Vercel</b> — application hosting</li>
           </ul>
           <p>
             Your use of Brapids means your data passes through these providers&apos;

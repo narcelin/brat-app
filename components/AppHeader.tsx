@@ -1,6 +1,5 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { Show } from '@clerk/nextjs'
 import { currentPlayer } from '../lib/auth/current-player'
 import { isAdmin } from '../lib/auth/is-admin'
 import { seedFromPlayerId } from '../lib/domain/avatar'
@@ -29,16 +28,12 @@ export async function AppHeader() {
           priority
         />
       </Link>
-      <Show when="signed-in">
-        {admin && (
+      {player && admin && (
           <Link href="/admin" className="header-admin" aria-label="Admin controls">
             admin
           </Link>
-        )}
-        {player && (
-          <AccountMenu seed={player.avatarSeed ?? seedFromPlayerId(player.id)} />
-        )}
-      </Show>
+      )}
+      {player && <AccountMenu seed={player.avatarSeed ?? seedFromPlayerId(player.id)} />}
     </header>
   )
 }

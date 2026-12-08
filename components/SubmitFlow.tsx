@@ -1,16 +1,16 @@
 'use client'
 
-import { upload } from '@vercel/blob/client'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Capture } from './Capture'
 import { Trimmer } from './Trimmer'
 import { chooseSaveStrategy } from '../lib/media/save'
 import { MAX_UPLOAD_BYTES, validateTrim } from '../lib/domain/trim'
-import { submissionPathname } from '../lib/domain/submission-request'
 import { holdReload } from '../lib/pwa/reload-guard'
+import { supabaseBrowser } from '../lib/supabase/browser'
+import { MEDIA_BUCKET } from '../lib/supabase/bucket'
 
-/** Extension for the blob key. Only cosmetic — the server pins the directory
+/** Extension for the storage key. Only cosmetic — the server picks the key
  *  and strips anything that is not alphanumeric. */
 function extensionFor(file: File): string {
   const fromName = file.name.includes('.') ? file.name.split('.').pop() : ''
@@ -92,34 +92,45 @@ export function SubmitFlow({
         : {}
 
     try {
-      // Straight to Blob: routing the file through a serverless function
-      // would cap it at ~4.5MB, which a ~25s clip already exceeds. The
-      // handleUpload route re-checks every rule before minting the token.
-      const blob = await upload(
-        submissionPathname(objectiveId, playerId, extensionFor(file)),
-        file,
-        {
-          access: 'private',
+      // Straight to Storage: routing the file through a serverless function
+      // would cap it at ~4.5MB, which a ~25s clip already exceeds. The upload
+      // route re-checks every rule before signing a URL, and picks the key.
+      const signRes = await fetch('/api/submissions/upload', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          objectiveId,
+          kind,
           contentType: file.type,
-          handleUploadUrl: '/api/submissions/upload',
-          clientPayload: JSON.stringify({
-            objectiveId,
-            kind,
-            contentType: file.type,
-            sizeBytes: file.size,
-            ...trimFields,
-          }),
-        },
-      )
+          sizeBytes: file.size,
+          extension: extensionFor(file),
+          ...trimFields,
+        }),
+      })
+      const signed = await signRes.json().catch(() => null)
+      if (!signRes.ok || !signed?.path || !signed?.token) {
+        setError(signed?.error ?? 'Upload failed')
+        return
+      }
 
-      // Then a tiny JSON body to record the row. Deliberately not
-      // onUploadCompleted, which never fires on localhost.
+      const { error: uploadError } = await supabaseBrowser()
+        .storage.from(MEDIA_BUCKET)
+        .uploadToSignedUrl(signed.path, signed.token, file, {
+          // Without codec parameters: the bucket's MIME allow-list matches
+          // 'video/*', and 'video/webm;codecs=vp9' is not a plain type.
+          contentType: file.type.split(';')[0],
+        })
+      if (uploadError) {
+        setError('Upload failed. Check your connection and try again.')
+        return
+      }
+
+      // Then a tiny JSON body to record the row.
       const res = await fetch('/api/submissions', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          url: blob.url,
-          pathname: blob.pathname,
+          pathname: signed.path,
           objectiveId,
           kind,
           ...trimFields,

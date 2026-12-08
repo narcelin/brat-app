@@ -178,6 +178,26 @@ a full season reset.
 
   Revisit only if junk accounts actually appear.
 
+## Platform — move to Supabase ✅ 2026-12-08
+
+- [x] **Clerk, Neon and Vercel Blob replaced by Supabase** (2026-12-08).
+      Sign-in is an email one-time code (Supabase Auth), the database is
+      Postgres in a `brat` schema reached as the `brat_app` role, and
+      recordings live in a private `brat-submissions` Storage bucket. Fresh
+      start by choice: no players or submissions were carried over. Brat shares
+      the Challengr Supabase project, so one account works in both apps. New
+      players type their display name on `/join` (Clerk used to supply it); an
+      admin can join without a code, which is how the first admin gets in.
+      Setup and the dashboard steps are in [STACK.md](STACK.md).
+- [ ] **Change your display name.** Clerk's "Manage account" used to cover
+      this; nothing does now. A name field on `/me` writing `users.display_name`.
+- [ ] **Previews get their own database.** Neon gave each preview a branch;
+      Supabase branching is paid. Today previews get no env and cannot sign in.
+      A `brat_preview` schema and role in the same project would do it.
+- [ ] **Remove the old stack** once the Supabase version is live: the Clerk
+      and Neon Vercel integrations and their env vars, and the Vercel Blob
+      store holding pre-December media.
+
 ## Phase 3 — Retention
 
 - [x] **Avatars** — rolled, not picked. Every feature (skin, hair style and
@@ -190,8 +210,9 @@ a full season reset.
       medal count, and your season ranking. One place a player can see their own
       run of the season. Depends on Phase 2 scoring existing. `/me` is the
       obvious home for it; it already exists and holds the avatar picker
-- [ ] Navigation chrome: persistent header with home, profile and sign-out
-      (see `docs/ISSUES.md` issues 1 and 5)
+- [x] Navigation chrome: persistent header with home, profile and sign-out
+      (`AppHeader`, 2026-09-06, issues 1 and 5), plus a bottom tab bar —
+      this week / vote / standings — on every signed-in page (2026-10-28)
 - [ ] Archive feed of past weeks
 - [ ] Reactions on submissions
 - [ ] Push notifications on drop and reveal

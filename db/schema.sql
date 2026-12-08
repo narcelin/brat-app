@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS users (
-  id            TEXT PRIMARY KEY,          -- Clerk user id
+  id            TEXT PRIMARY KEY,          -- Supabase auth user id (auth.users.id, as text)
   display_name  TEXT NOT NULL,
   avatar_url    TEXT,
   -- Every avatar feature is derived from this one seed; null until rolled.
@@ -136,7 +136,7 @@ CREATE INDEX IF NOT EXISTS ratifications_objective_idx ON ratifications(objectiv
 
 -- Invite codes, and who redeemed them.
 --
--- Public sign-up is open, so a Clerk session proves nothing. A `users` row is
+-- Public sign-up is open, so a sign-in session proves nothing. A `users` row is
 -- what admits someone to the game, and redeeming a live code is the only way
 -- to get one. Players who predate this migration keep their rows and are
 -- admitted by having one — no backfill of redemptions is needed or wanted.
