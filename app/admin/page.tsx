@@ -6,10 +6,14 @@ import { getCurrentWeek } from '../../lib/db/queries'
 import { listInvites } from '../../lib/db/invites'
 import { getTurnout } from '../../lib/db/turnout'
 import { headers } from 'next/headers'
+import { AdminDemo } from '../../components/AdminDemo'
 import { AdminInvites } from '../../components/AdminInvites'
+import { AdminSuggestions } from '../../components/AdminSuggestions'
+import { listPendingSuggestions, listReplaceableSlots } from '../../lib/db/suggestions'
 import { AdminReset } from '../../components/AdminReset'
 import { AdminWeekControls } from '../../components/AdminWeekControls'
 import { LocalTime } from '../../components/LocalTime'
+import { DEMO_PREFIX } from '../../lib/domain/demo'
 
 export default async function AdminPage() {
   const player = await requirePlayer()
@@ -51,6 +55,12 @@ export default async function AdminPage() {
     JOIN weeks w ON w.id = o.week_id
     JOIN seasons se ON se.id = w.season_id AND se.is_active
   `) as { submissions: number }[]
+
+  const [pending, slots] = await Promise.all([listPendingSuggestions(), listReplaceableSlots(now)])
+
+  const [demo] = (await sql`
+    SELECT count(*)::int AS players FROM users WHERE id LIKE ${DEMO_PREFIX + '%'}
+  `) as unknown as { players: number }[]
 
   return (
     <main className="screen">
@@ -95,7 +105,20 @@ export default async function AdminPage() {
         </section>
       )}
 
+      <AdminSuggestions
+        pending={pending.map((p) => ({
+          id: p.id,
+          title: p.title,
+          description: p.description,
+          tier: p.tier,
+          authorName: p.authorName,
+        }))}
+        slots={slots}
+      />
+
       <AdminInvites invites={inviteViews} origin={origin} />
+
+      <AdminDemo state={week.state} testPlayers={demo.players} />
 
       <AdminReset submissions={counts.submissions} />
     </main>

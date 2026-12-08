@@ -82,22 +82,19 @@ real players needs and season 0 did not, ordered by when they will first hurt.
 Shipped so far: force the week forward, clear an override, turnout counts, and
 a full season reset.
 
-- [ ] **Let a player delete their own submission.** Self-service, for the wrong
-      video, a duplicate, or something posted and regretted. Today the only
-      remedy is replacing it, which still needs a second recording.
-
-      Must delete the row, its blob, **and every vote cast for it**. Votes
-      reference `objectives` and `users`, not `submissions`, so they do not
-      cascade — left behind they score proof that no longer exists. Same trap
-      the season reset had to handle explicitly.
-
-      Open question: whether deleting is allowed once voting has opened.
-      Withdrawing an entry after people have ranked it changes their ballots
-      under them, and `validateBallot` requires a ballot exactly as long as the
-      entrant count. Probably restrict to SUBMITTING.
-
-      Distinct from admin removal below: this is the owner tidying up after
-      themselves, and needs no judgement call.
+- [x] **Let a player delete their own submission.** 2026-12-08. A "Delete my
+      proof" button (with a confirm tap) under the player's own entry removes
+      the row, its media file, and every vote cast for it in one transaction.
+      Only allowed while submissions are open (SUBMITTING); once voting starts
+      the API refuses, because pulling an entry would change ballots that
+      `validateBallot` sizes to the entrant count.
+- [x] **Test players for rehearsing a week.** 2026-12-08. Admin page has "Add
+      test players" (six `demo_` players post placeholder proof across the
+      three tiers: 1 on Easy for a ratify vote, 2 on Hard, 5 on Unhinged),
+      "Test players vote" (random legal ballots once voting is open) and
+      "Remove test players" (deletes them, their votes and their media).
+      Test players count toward results while present, so remove them before
+      a real week closes.
 
 - [ ] **Admin removal of any submission.** For when something needs to come
       down and its owner will not, or cannot, take it down — genuinely
@@ -225,7 +222,12 @@ a full season reset.
 ## Phase 4 — Earned features
 
 - [ ] In-app draft day
-- [ ] Player-submitted objectives with group vote
+- [ ] Player-submitted objectives with group vote. **Partly done 2026-12-08:**
+      players can suggest a challenge (name, details, tier) on /suggest, up
+      to 5 pending at once, and the admin approves it into a chosen week and
+      tier slot (renaming that slot's challenge) or denies it. Only slots with
+      no submissions whose voting hasn't closed can be replaced. Still
+      missing: the group vote, and adding a challenge without replacing one.
 - [ ] Per-challenge video borders
 - [ ] Special objectives for players abroad
 

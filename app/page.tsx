@@ -82,6 +82,9 @@ export default async function ThisWeekPage() {
           />
         ))}
       </div>
+      <a className="btn ghost" href="/suggest">
+        Got an idea for a challenge? Suggest one
+      </a>
     </main>
   )
 }
