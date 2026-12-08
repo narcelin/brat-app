@@ -56,7 +56,7 @@ export default function PrivacyPolicyPage() {
             <tbody>
               <tr>
                 <td>Account &amp; identity</td>
-                <td>Email address, sign-in/session data</td>
+                <td>Username, password (stored hashed by Supabase), sign-in/session data</td>
                 <td>Supabase Auth</td>
               </tr>
               <tr>
@@ -111,7 +111,7 @@ export default function PrivacyPolicyPage() {
           <ul>
             <li>
               <b>Supabase</b> (authentication, database and file storage) — handles your
-              email and sign-in sessions, stores game data such as your profile, votes and
+              username, password and sign-in sessions, stores game data such as your profile, votes and
               scores, and stores the photos/videos you submit. See{' '}
               <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase&apos;s Privacy Policy</a>.
             </li>

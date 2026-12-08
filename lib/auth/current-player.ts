@@ -2,6 +2,7 @@ import { cache } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { sql } from '../db/client'
 import { parseSeed } from '../domain/avatar'
+import { usernameFromEmail } from '../domain/username'
 import { supabaseServer } from '../supabase/server'
 
 export interface Player {
@@ -12,11 +13,13 @@ export interface Player {
   avatarSeed: number | null
 }
 
-/** Who the session says is signed in. Supabase knows an id and an email and
- *  nothing else; the display name is chosen when the invite is redeemed. */
+/** Who the session says is signed in. Supabase knows an id and a login
+ *  address and nothing else; the display name is chosen when the invite is
+ *  redeemed. */
 export interface Identity {
   id: string
-  email: string | null
+  /** Null for an account not made through Brat's username sign-in. */
+  username: string | null
   /** From the token's app_metadata, which only the server can set. */
   role: string | null
 }
@@ -38,7 +41,7 @@ export const currentIdentity = cache(async (): Promise<Identity | null> => {
   const role = claims.app_metadata?.role
   return {
     id: claims.sub,
-    email: claims.email ?? null,
+    username: usernameFromEmail(claims.email),
     role: typeof role === 'string' ? role : null,
   }
 })
@@ -46,7 +49,7 @@ export const currentIdentity = cache(async (): Promise<Identity | null> => {
 /** Signed out, signed in without admission, or an admitted player.
  *
  *  The middle state exists because sign-up is public: holding a session
- *  proves only that someone owns an email address. A `users` row is
+ *  proves only that someone made an account. A `users` row is
  *  admission, and redeeming an invite is the only way to get one. */
 export type Access =
   | { state: 'signed-out' }

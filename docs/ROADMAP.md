@@ -181,7 +181,8 @@ a full season reset.
 ## Platform — move to Supabase ✅ 2026-12-08
 
 - [x] **Clerk, Neon and Vercel Blob replaced by Supabase** (2026-12-08).
-      Sign-in is an email one-time code (Supabase Auth), the database is
+      Sign-in is a username and password (Supabase Auth, no email at all —
+      Nico's call, 2026-12-08), the database is
       Postgres in a `brat` schema reached as the `brat_app` role, and
       recordings live in a private `brat-submissions` Storage bucket. Fresh
       start by choice: no players or submissions were carried over. Brat shares
@@ -189,6 +190,9 @@ a full season reset.
       players type their display name on `/join` (Clerk used to supply it); an
       admin can join without a code, which is how the first admin gets in.
       Setup and the dashboard steps are in [STACK.md](STACK.md).
+- [ ] **Password reset.** With no email there is no self-service reset;
+      today the admin resets it in the Supabase dashboard. A "forgot
+      password" flow needs either email or an admin-issued reset code.
 - [ ] **Change your display name.** Clerk's "Manage account" used to cover
       this; nothing does now. A name field on `/me` writing `users.display_name`.
 - [ ] **Previews get their own database.** Neon gave each preview a branch;

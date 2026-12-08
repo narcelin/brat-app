@@ -1,6 +1,6 @@
 /** Invite codes.
  *
- *  Public sign-up is open — anyone with an email address can make an account — so holding a
+ *  Public sign-up is open — anyone can make an account — so holding a
  *  session proves nothing. A `users` row is what admits someone to the
  *  game, and redeeming a live code is the only way to get one. */
 

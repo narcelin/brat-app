@@ -26,11 +26,10 @@ both were taken (grocery-tracker, challengr), so Brat lives inside the
 | Tables | `brat` schema | `public` schema |
 | Database login | `brat_app` role — no grants on `public` | `postgres` / Data API roles |
 | Media bucket | `brat-submissions` | `proofs`, `avatars` |
-| Accounts | **Shared.** One `auth.users` table, so one email is one account in both apps | |
+| Accounts | **Shared.** One `auth.users` table, so one login is one account in both apps | |
 
 Shared accounts are deliberate (Brat is Challengr's prequel), but they mean
-Auth settings — Site URL, redirect URLs, email templates, SMTP — are shared
-too. Keep email templates app-neutral.
+Auth settings are shared too — notably "Confirm email" (see Sign-in).
 
 Being admitted to Brat is still Brat's own business: an account is not a
 player. A row in `brat.users` is, and only redeeming an invite creates one
@@ -46,7 +45,7 @@ invite gate like anyone else.
 | Language | TypeScript 5 | No path aliases — imports are relative |
 | Styling | Plain CSS in `app/globals.css` | No Tailwind, no CSS-in-JS, no component library |
 | Data access | `postgres` (postgres.js) + tagged-template SQL | **No ORM, no Data API.** Queries live in `lib/db/*.ts` and run server-side only |
-| Auth | `@supabase/ssr` + `@supabase/supabase-js` | Email one-time code. `proxy.ts` refreshes the session cookie on every request |
+| Auth | `@supabase/ssr` + `@supabase/supabase-js` | Username + password. `proxy.ts` refreshes the session cookie on every request |
 | Media storage | Supabase Storage, private bucket | Client-direct upload to a signed URL, see below |
 | Tests | Vitest 4 | Two suites, see [TESTING.md](TESTING.md) |
 | PWA | Hand-written `public/sw.js` + `public/manifest.webmanifest` | Installable only; caches static assets and nothing else |
@@ -56,9 +55,8 @@ invite gate like anyone else.
 
 ```
 app/            Routes. Pages are Server Components; /api/* are route handlers
-app/auth/       /auth/confirm — where the link in a sign-in email lands
 components/     Client components (sign-in, capture, trim, ballot, admin controls)
-lib/domain/     Pure functions — scoring, ballots, week state, trim rules, names.
+lib/domain/     Pure functions — scoring, ballots, week state, trim rules, names, usernames.
                 No I/O, no imports from lib/db. This is where the game rules live
 lib/db/         Every SQL query in the app
 lib/auth/       Session → player resolution and the admin check
@@ -74,16 +72,24 @@ outcome of the game is a pure function with unit tests.
 
 ## Sign-in
 
-1. `components/SignIn.tsx` asks for an email and calls `signInWithOtp`.
-   An unknown email gets an account; that admits nobody (see above).
-2. The email carries a 6-digit code **and** a link. On a phone the player
-   types the code — a link opens in the browser rather than the installed app,
-   which would put the session in the wrong place. The link goes to
-   `/auth/confirm`, for laptops.
+Username and password. No email is involved anywhere (decided 2026-12-08).
+
+1. `components/SignIn.tsx` signs in or makes an account with
+   `signInWithPassword` / `signUp`. Supabase password auth is keyed on an email
+   address, so a username maps to a stand-in address,
+   `{username}@players.brats.anico.dev` (`lib/domain/username.ts`). Nothing
+   is ever sent there, because **"Confirm email" is off** in the project. If it
+   is ever turned back on, sign-up stops working.
+2. Making an account admits nobody (see above).
 3. Pages and routes read the session through `currentIdentity()`, which uses
    `getClaims()` — the token's signature is checked, so a forged cookie is
    worthless. Cached per request.
 4. New players pick their display name on `/join`, alongside the invite code.
+   It starts filled in with their username.
+
+There is no self-service password reset. To reset one, in the Supabase
+dashboard: Authentication → Users → find `{username}@players.brats.anico.dev`
+→ reset or set a new password.
 
 ### Making someone an admin
 
@@ -94,7 +100,7 @@ is why it is not used. In the Supabase SQL editor:
 ```sql
 UPDATE auth.users
 SET raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}'
-WHERE email = 'someone@example.com';
+WHERE email = 'their_username@players.brats.anico.dev';
 ```
 
 The token carries the old value until it refreshes, so the new admin signs out
@@ -197,17 +203,10 @@ row in the local database until you join there.
 
 ## Supabase dashboard settings
 
-Settings with no SQL or code equivalent, in the shared project:
+One setting with no SQL or code equivalent, in the shared project:
 
-- **Authentication → URL Configuration → Redirect URLs** must include
-  `https://brats.anico.dev/**` and `http://localhost:3000/**`, or the link in
-  the sign-in email is refused.
-- **Authentication → Emails → SMTP** must be a real provider (Resend, Brevo,
-  etc.). Supabase's built-in sender allows only a couple of emails an hour,
-  which a group signing up on one evening blows straight through.
-- **Authentication → Emails → Templates**: the *Magic Link* and *Confirm
-  signup* templates must include `{{ .Token }}`, or players get a link but no
-  code.
+- **Authentication → Sign In / Providers → Email → Confirm email: off.**
+  Players have no real email address, so a confirmation could never arrive.
 
 ## Deployment
 

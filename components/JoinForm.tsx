@@ -6,10 +6,18 @@ import { CODE_LENGTH, normalizeCode } from '../lib/domain/invite'
 import { MAX_NAME_LENGTH, normalizeDisplayName } from '../lib/domain/player-name'
 import { supabaseBrowser } from '../lib/supabase/browser'
 
-export function JoinForm({ initialCode, isAdmin }: { initialCode: string; isAdmin: boolean }) {
+export function JoinForm({
+  initialCode,
+  initialName,
+  isAdmin,
+}: {
+  initialCode: string
+  initialName: string
+  isAdmin: boolean
+}) {
   const router = useRouter()
   const [code, setCode] = useState(initialCode)
-  const [name, setName] = useState('')
+  const [name, setName] = useState(initialName)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

@@ -65,8 +65,8 @@ export default function TermsOfServicePage() {
           <h2>3. Your account</h2>
           <p>
             Accounts are created and authenticated through Supabase Auth, a third-party
-            identity provider. You sign in with a one-time code sent to your email; your
-            session is managed by Supabase.
+            identity provider. You sign in with a username and password; your session is
+            managed by Supabase. No email address is collected.
           </p>
           <ul>
             <li>One account per person. Don&apos;t share your login or post on someone else&apos;s behalf.</li>

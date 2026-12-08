@@ -35,11 +35,15 @@ export default async function JoinPage({
       <header>
         <h1>invite only</h1>
         <p className="sub">
-          You are signed in as <b>{access.identity.email ?? 'a new account'}</b>, but this
+          You are signed in as <b>{access.identity.username ?? 'a new account'}</b>, but this
           is a private game. Pick a name and enter the code you were sent.
         </p>
       </header>
-      <JoinForm initialCode={c ?? ''} isAdmin={isAdminRole(access.identity.role)} />
+      <JoinForm
+        initialCode={c ?? ''}
+        initialName={access.identity.username ?? ''}
+        isAdmin={isAdminRole(access.identity.role)}
+      />
     </main>
   )
 }
