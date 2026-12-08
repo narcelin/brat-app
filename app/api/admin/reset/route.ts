@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { currentPlayer } from '../../../../lib/auth/current-player'
 import { isAdmin } from '../../../../lib/auth/is-admin'
-import { sql } from '../../../../lib/db/client'
+import { sql, transaction } from '../../../../lib/db/client'
 import { isResetConfirmed } from '../../../../lib/domain/reset'
 import { discardMedia } from '../../../../lib/blob/discard'
 
@@ -9,7 +9,7 @@ import { discardMedia } from '../../../../lib/blob/discard'
  *
  *  Deletes every submission, vote and ratification, clears every admin
  *  override, moves the schedule so week 1 drops now, and deletes the media
- *  from the store. Users, their avatars and their Clerk sessions are left
+ *  from the store. Users, their avatars and their sign-in sessions are left
  *  alone — everyone stays signed in.
  *
  *  votes and ratifications reference objectives and users, NOT submissions,
@@ -61,22 +61,22 @@ export async function POST(request: Request) {
   // season moves the first week onto the second's slot before the second has
   // moved. The end state is valid; the intermediate rows are not. An
   // overlapping END state still fails at commit.
-  await sql.transaction([
-    sql`SET CONSTRAINTS weeks_no_overlap DEFERRED`,
+  await transaction(async (tx) => {
+    await tx`SET CONSTRAINTS weeks_no_overlap DEFERRED`
 
-    sql`DELETE FROM votes v USING objectives o, weeks w
-        WHERE v.objective_id = o.id AND o.week_id = w.id AND w.season_id = ${season.id}`,
+    await tx`DELETE FROM votes v USING objectives o, weeks w
+        WHERE v.objective_id = o.id AND o.week_id = w.id AND w.season_id = ${season.id}`
 
-    sql`DELETE FROM ratifications r USING objectives o, weeks w
-        WHERE r.objective_id = o.id AND o.week_id = w.id AND w.season_id = ${season.id}`,
+    await tx`DELETE FROM ratifications r USING objectives o, weeks w
+        WHERE r.objective_id = o.id AND o.week_id = w.id AND w.season_id = ${season.id}`
 
-    sql`DELETE FROM submissions s USING objectives o, weeks w
-        WHERE s.objective_id = o.id AND o.week_id = w.id AND w.season_id = ${season.id}`,
+    await tx`DELETE FROM submissions s USING objectives o, weeks w
+        WHERE s.objective_id = o.id AND o.week_id = w.id AND w.season_id = ${season.id}`
 
     // Shifted by the gap between week 1's drop and now, so the whole season
     // keeps its existing cadence and simply restarts. Computed inside the
     // statement so every row moves by the identical amount.
-    sql`UPDATE weeks SET
+    await tx`UPDATE weeks SET
           forced_state = NULL,
           drops_at = weeks.drops_at + (now() - first.drops_at),
           submissions_close_at = weeks.submissions_close_at + (now() - first.drops_at),
@@ -85,8 +85,8 @@ export async function POST(request: Request) {
           SELECT drops_at FROM weeks
           WHERE season_id = ${season.id} AND number = 1
         ) AS first
-        WHERE weeks.season_id = ${season.id}`,
-  ])
+        WHERE weeks.season_id = ${season.id}`
+  })
 
   // After the commit, and best-effort: the database is already consistent, so
   // a storage failure must not report a reset that did happen as failed. Any

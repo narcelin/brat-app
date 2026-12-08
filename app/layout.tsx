@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next'
-import { ClerkProvider, Show } from '@clerk/nextjs'
 import { AppHeader } from '../components/AppHeader'
 import { ServiceWorker } from '../components/ServiceWorker'
 import { TabBar } from '../components/TabBar'
+import { currentIdentity } from '../lib/auth/current-player'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -19,19 +19,16 @@ export const viewport: Viewport = {
   initialScale: 1,
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const signedIn = (await currentIdentity()) !== null
   return (
-    <ClerkProvider>
-      <html lang="en">
-        <body>
-          <AppHeader />
-          {children}
-          <Show when="signed-in">
-            <TabBar />
-          </Show>
-          <ServiceWorker />
-        </body>
-      </html>
-    </ClerkProvider>
+    <html lang="en">
+      <body>
+        <AppHeader />
+        {children}
+        {signedIn && <TabBar />}
+        <ServiceWorker />
+      </body>
+    </html>
   )
 }

@@ -1,20 +1,30 @@
 'use client'
 
-import { useClerk } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { CODE_LENGTH, normalizeCode } from '../lib/domain/invite'
+import { MAX_NAME_LENGTH, normalizeDisplayName } from '../lib/domain/player-name'
+import { supabaseBrowser } from '../lib/supabase/browser'
 
-export function JoinForm({ initialCode }: { initialCode: string }) {
+export function JoinForm({
+  initialCode,
+  initialName,
+  isAdmin,
+}: {
+  initialCode: string
+  initialName: string
+  isAdmin: boolean
+}) {
   const router = useRouter()
-  const { signOut } = useClerk()
   const [code, setCode] = useState(initialCode)
+  const [name, setName] = useState(initialName)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Checked here only to keep the button from firing an obviously pointless
   // request. The server normalizes and validates again; this is not a guard.
-  const looksComplete = normalizeCode(code) !== null
+  const looksComplete =
+    normalizeDisplayName(name) !== null && (isAdmin || normalizeCode(code) !== null)
 
   async function join() {
     setBusy(true)
@@ -23,7 +33,7 @@ export function JoinForm({ initialCode }: { initialCode: string }) {
     const res = await fetch('/api/join', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, name }),
     }).catch(() => null)
 
     const body = await res?.json().catch(() => null)
@@ -40,6 +50,21 @@ export function JoinForm({ initialCode }: { initialCode: string }) {
 
   return (
     <div className="stack">
+      <label className="status" htmlFor="player-name">
+        Your name, as the group will see it
+      </label>
+      <input
+        id="player-name"
+        className="admin-input"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={MAX_NAME_LENGTH}
+        autoComplete="nickname"
+      />
+      {isAdmin ? (
+        <p className="status">You are an admin, so you can join without a code.</p>
+      ) : (
+        <>
       <label className="status" htmlFor="invite-code">
         Invite code ({CODE_LENGTH} characters)
       </label>
@@ -55,6 +80,8 @@ export function JoinForm({ initialCode }: { initialCode: string }) {
         spellCheck={false}
         inputMode="text"
       />
+        </>
+      )}
       {error && <p className="status admin-error">{error}</p>}
       <button className="btn" disabled={busy || !looksComplete} onClick={join}>
         {busy ? 'Checking…' : 'Join the game'}
@@ -70,7 +97,11 @@ export function JoinForm({ initialCode }: { initialCode: string }) {
       <button
         className="btn ghost"
         disabled={busy}
-        onClick={() => signOut({ redirectUrl: '/join' })}
+        onClick={async () => {
+          await supabaseBrowser().auth.signOut()
+          router.replace('/join')
+          router.refresh()
+        }}
       >
         Sign out
       </button>

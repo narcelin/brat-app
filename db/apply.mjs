@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // Applies one or more SQL files to the database at DATABASE_URL, statement by
 // statement, with each FILE wrapped in its own transaction (BEGIN ... COMMIT,
-// or ROLLBACK on the first failing statement). This uses the websocket-based
-// `Client` export from @neondatabase/serverless rather than its neon-http
-// `sql.query` helper: the HTTP client makes a separate implicit transaction
-// per call, so it cannot express a multi-statement transaction across
-// several `sql.query()` calls. `Client` holds a real session, so BEGIN/
-// COMMIT/ROLLBACK span every statement in the file as intended.
+// or ROLLBACK on the first failing statement), using postgres.js's
+// `sql.begin`, which holds one connection for the whole file.
+//
+// Against Supabase, connect as the `brat_app` role: its search_path is the
+// `brat` schema, which is where every unqualified name in these files lands.
 //
 // Usage: node --env-file=.env.development.local db/apply.mjs db/schema.sql db/seed.sql
 
 import { readFileSync } from 'node:fs'
-import { Client } from '@neondatabase/serverless'
+import postgres from 'postgres'
 
 function fail(message) {
   console.error(`db/apply.mjs: ${message}`)
@@ -24,7 +23,7 @@ if (files.length === 0) {
 }
 
 if (!process.env.DATABASE_URL) {
-  fail('DATABASE_URL is not set. Run: vercel env pull .env.development.local')
+  fail('DATABASE_URL is not set. See docs/STACK.md, "Getting them locally".')
 }
 
 // Splitting on ";\n" is fragile: it would mis-split a semicolon that appears
@@ -48,8 +47,7 @@ function splitStatements(text, file) {
     .filter((statement) => statement.length > 0)
 }
 
-const client = new Client(process.env.DATABASE_URL)
-await client.connect()
+const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 1, onnotice: () => {} })
 
 let failureMessage = null
 
@@ -65,36 +63,28 @@ try {
 
     const statements = splitStatements(text, file)
 
-    await client.query('BEGIN')
-
     let appliedCount = 0
     try {
-      for (const statement of statements) {
-        await client.query(statement)
-        appliedCount += 1
-      }
+      await sql.begin(async (tx) => {
+        for (const statement of statements) {
+          await tx.unsafe(statement)
+          appliedCount += 1
+        }
+      })
     } catch (err) {
       // Statement text is never printed - it may contain data (e.g. seed
       // rows) - only the file and the 1-based index of the statement that
-      // failed within it.
-      try {
-        await client.query('ROLLBACK')
-      } catch {
-        // The connection may already be unusable after the original
-        // error; the ROLLBACK is best-effort and its failure doesn't
-        // change the outcome below.
-      }
+      // failed within it. sql.begin has already rolled the file back.
       failureMessage =
         `${file}: statement ${appliedCount + 1} of ${statements.length} failed, ` +
         `rolled back the whole file. Error: ${err.message}`
       break
     }
 
-    await client.query('COMMIT')
     console.log(`applied ${file}: ${statements.length} statement(s)`)
   }
 } finally {
-  await client.end()
+  await sql.end()
 }
 
 if (failureMessage) {

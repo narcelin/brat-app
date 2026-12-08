@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { currentPlayer } from '../../../lib/auth/current-player'
-import { sql } from '../../../lib/db/client'
+import { sql, transaction } from '../../../lib/db/client'
 import { getBallot, getCurrentWeek } from '../../../lib/db/queries'
 import { isRatifyObjective, validateBallot } from '../../../lib/domain/ballot'
 
@@ -66,14 +66,15 @@ export async function POST(request: Request) {
   // CHECK/UNIQUE violation if the checks above ever regressed). scoring's
   // bordaScores has no completeness check, so a partial ballot would be
   // silently mis-scored rather than caught.
-  const deleteQuery = sql`DELETE FROM votes WHERE objective_id = ${objectiveId} AND voter_id = ${player.id}`
-  const insertQueries = ranking.map(
-    (userId, index) => sql`
-      INSERT INTO votes (objective_id, voter_id, submission_user_id, place)
-      VALUES (${objectiveId}, ${player.id}, ${userId}, ${index + 1})
-    `,
-  )
-  await sql.transaction([deleteQuery, ...insertQueries])
+  await transaction(async (tx) => {
+    await tx`DELETE FROM votes WHERE objective_id = ${objectiveId} AND voter_id = ${player.id}`
+    for (const [index, userId] of ranking.entries()) {
+      await tx`
+        INSERT INTO votes (objective_id, voter_id, submission_user_id, place)
+        VALUES (${objectiveId}, ${player.id}, ${userId}, ${index + 1})
+      `
+    }
+  })
 
   return NextResponse.json({ objectiveId, ranking })
 }

@@ -18,29 +18,27 @@ and CI needs a connection string, so keep the I/O in the integration suite.
 ## Integration suite — `npm run test:integration`
 
 Writes to a real database: it creates seasons, weeks, objectives, submissions
-and votes. It runs only against a disposable Neon branch.
+and votes. It runs only against a disposable local Postgres, never Supabase.
 
-**This is not a style preference.** The suite previously ran against the same
-database as production and once left the live week stuck `CLOSED`, which the
-admin UI could not reopen.
+**This is not a style preference.** The suite once ran against the same
+database as production and left the live week stuck `CLOSED`, which the admin
+UI could not reopen.
 
-### Provisioning the test branch (once)
+### Provisioning the test database (once)
 
-Requires an authenticated Neon CLI — `neon auth` opens a browser, or set
-`NEON_API_KEY`.
-
-```bash
-neon branch create --name test
-```
-
-Write that branch's connection string into `.env.test.local` as `DATABASE_URL`
-(the file is gitignored by `.env*`), then apply the schema and the marker:
+Needs Docker. Any Postgres 17 works; the suite only needs plain SQL and
+`btree_gist`.
 
 ```bash
+docker run -d --name brat-test -e POSTGRES_PASSWORD=test -p 54329:5432 postgres:17
+echo 'DATABASE_URL=postgres://postgres:test@localhost:54329/postgres' > .env.test.local
 npm run db:apply:test
+node --env-file=.env.test.local db/apply.mjs db/seed.sql
 ```
 
-That runs `db/schema.sql` followed by `db/test-branch.sql`.
+`db:apply:test` runs `db/schema.sql` followed by `db/test-branch.sql`; the
+seed gives the suite a current week to work in. `.env.test.local` is
+gitignored by `.env*`.
 
 ### The guard
 
@@ -52,46 +50,34 @@ an env file's name or a hostname pattern. A wrong `--env-file`, a stale `.env`,
 or a command copied from the wrong place all fail closed, because only
 `db/test-branch.sql` creates that table and it is never applied to production.
 
-### The dev branch uses the same trick, backwards
+### The dev database uses the same trick, backwards
 
-Since 2026-09-11 there is also a `dev` branch, which `npm run dev` uses, marked
-by `dev_branch_marker` from `db/dev-branch.sql`. The marker exists for a
+`npm run dev` can run against a local database too, marked by
+`dev_branch_marker` from `db/dev-branch.sql`. The marker exists for a
 different consumer and points the opposite way:
 
 - This suite **refuses to run without** `test_branch_marker` — a guard against
   writing to production.
 - `scripts/sweep-orphan-blobs.mjs` **refuses to run with** either marker — a
-  guard against deleting from production's blob store, which every branch
-  shares and which nothing branches alongside the database.
+  guard against deleting from the media bucket, which every database shares.
 
-Full arrangement in [STACK.md](STACK.md#branches).
+### The media bucket is shared
 
-Verified by pointing the suite at production: it refuses and runs nothing.
+There is one Supabase Storage bucket, used by production and by anything
+running locally. Two consequences:
 
-### The blob store is NOT branched
-
-There is one Vercel Blob store, shared by every database branch. A branch
-clones the rows that point into it; it does not clone the media.
-
-Two consequences:
-
-- Integration tests must never delete a blob. They don't — they only write
-  rows — but a future test that cleans up "its" media would delete a real
-  player's proof.
-- `scripts/sweep-orphan-blobs.mjs` refuses to run against a test branch, for
-  the same reason: a diverged test database would report production's media as
+- Integration tests must never delete media. They don't — they only write
+  rows — but a future test that cleans up "its" media could delete a real
+  player's proof, because submission paths are predictable.
+- `scripts/sweep-orphan-blobs.mjs` refuses to run against a test database, for
+  the same reason: a diverged database would report production's media as
   unreferenced and delete it.
 
-### Refreshing the branch
-
-The branch is disposable. To reset it from production's current schema, delete
-and recreate:
+### Refreshing it
 
 ```bash
-neon branch delete test
-neon branch create --name test
-npm run db:apply:test
+docker rm -f brat-test
 ```
 
-Re-applying the marker is required after any recreate — without it the guard
-correctly refuses to run.
+then provision again. Re-applying the marker is required after any recreate —
+without it the guard correctly refuses to run.

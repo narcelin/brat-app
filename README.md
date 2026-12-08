@@ -7,15 +7,17 @@ app, everyone ranks everyone else, the leaderboard updates.
 
 Live at https://brats.anico.dev — invite-only.
 
+Built on Next.js, hosted on Vercel, with Supabase for sign-in, the database
+and video storage.
+
 ```bash
 npm install
-vercel env pull .env.local
+cp .env.example .env.local   # then fill in the two secrets
 npm run dev
 ```
 
-Local development runs against a seeded Neon `dev` branch, not production —
-`.env.development.local` holds that override and must not be overwritten by
-`vercel env pull`. See [docs/STACK.md](docs/STACK.md#getting-them-locally).
+To develop against a local database instead of the real one, see
+[docs/STACK.md](docs/STACK.md#getting-them-locally).
 
 ## Docs
 
@@ -34,6 +36,6 @@ Local development runs against a seeded Neon `dev` branch, not production —
 | `npm run dev` | Local dev server |
 | `npm test` | Unit suite — pure functions and route handlers, no database |
 | `npm run typecheck` | `tsc --noEmit`. Runs in CI alongside the unit suite |
-| `npm run test:integration` | Integration suite — requires a disposable Neon branch |
-| `npm run db:apply` | Apply schema, seed and the dev marker to the `dev` branch |
-| `git push` | Deploy — `main` goes to production, any other branch gets a preview |
+| `npm run test:integration` | Integration suite — requires a disposable local Postgres |
+| `npm run db:apply` | Apply schema, seed and the dev marker to the local dev database |
+| `git push` | Deploy — `main` goes to production |

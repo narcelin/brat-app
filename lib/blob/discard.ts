@@ -1,19 +1,14 @@
 // File: lib/blob/discard.ts
-import { del } from '@vercel/blob'
+import { mediaBucket } from '../supabase/admin'
 
-/** Whether this deployment is allowed to delete from the blob store.
+/** Whether this deployment is allowed to delete from the media bucket.
  *
- *  There is exactly one Vercel Blob store, and it does not branch. The
- *  database does: production, `dev`, `test`, and — once preview branching is
- *  on — one per preview deployment. So a non-production deployment can hold a
- *  row that references a file production is still serving, and deleting "its"
- *  media reaches into production's store and takes that file with it.
- *
- *  A preview branch is the sharp case, because it is a copy-on-write clone of
- *  production: every row in it is a real submission pointing at real media.
- *  Running the admin reset against a preview would delete the season's proof
- *  for everyone, permanently, from a deployment whose entire purpose is to be
- *  safe to experiment on.
+ *  There is exactly one Storage bucket, shared by every database the app can
+ *  run against: production, a local dev database, the integration test
+ *  database. So a non-production deployment can hold a row whose path
+ *  matches a file production is still serving — paths are predictable,
+ *  submissions/{objective}/{player}/ — and deleting "its" media would reach
+ *  into production's bucket and take that file with it.
  *
  *  Note which direction this fails. Refusing to delete leaves an orphan, and
  *  an orphan is reclaimable — scripts/sweep-orphan-blobs.mjs exists for
@@ -39,8 +34,8 @@ export function mayDeleteSharedMedia(vercelEnv = process.env.VERCEL_ENV): boolea
 export async function discardMedia(pathname: string): Promise<boolean> {
   if (!mayDeleteSharedMedia()) return false
   try {
-    await del(pathname)
-    return true
+    const { error } = await mediaBucket().remove([pathname])
+    return !error
   } catch {
     // best-effort only
     return false

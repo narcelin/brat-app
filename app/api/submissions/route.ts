@@ -1,4 +1,3 @@
-import { head } from '@vercel/blob'
 import { NextResponse } from 'next/server'
 import { currentPlayer } from '../../../lib/auth/current-player'
 import { getCurrentWeek } from '../../../lib/db/queries'
@@ -9,19 +8,20 @@ import {
   validateSubmissionRequest,
 } from '../../../lib/domain/submission-request'
 import { discardMedia } from '../../../lib/blob/discard'
+import { MEDIA_BUCKET, mediaBucket } from '../../../lib/supabase/admin'
 
 
 /** Records a submission whose media has already been uploaded straight to
- *  Blob by the client (see ./upload/route.ts for why).
+ *  Supabase Storage by the client (see ./upload/route.ts for why).
  *
- *  The body here is tiny JSON — a url, a pathname and the trim metadata — so
+ *  The body here is tiny JSON — a pathname and the trim metadata — so
  *  the platform's ~4.5MB function body limit is irrelevant.
  *
  *  Everything is re-checked. Holding a token from the upload route is not
  *  proof that the submission is still allowed: the window may have closed
  *  between minting the token and finishing the upload, and the client may
  *  simply be lying. In particular the pathname is verified against the key
- *  this player is allowed to write, and the blob is confirmed to actually
+ *  this player is allowed to write, and the file is confirmed to actually
  *  exist — a client must not be able to claim a pathname it did not upload,
  *  nor point the row at someone else's media. */
 export async function POST(request: Request) {
@@ -48,14 +48,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid upload reference' }, { status: 400 })
   }
 
-  // The blob's own metadata is the trustworthy source for size and content
-  // type — far better than the client's claim, which is all the old
-  // multipart route ever had.
-  let blob
-  try {
-    blob = await head(pathname)
-  } catch {
+  // The stored file's own metadata is the trustworthy source for size and
+  // content type — far better than the client's claim.
+  const { data: info, error: infoError } = await mediaBucket().info(pathname)
+  if (infoError || !info) {
     return NextResponse.json({ error: 'Upload not found' }, { status: 400 })
+  }
+  const blob = {
+    pathname,
+    // Not a fetchable URL: playback always goes through /api/media, which
+    // re-checks the reveal rule. Kept so media_url stays meaningful.
+    url: `supabase-storage://${MEDIA_BUCKET}/${pathname}`,
+    contentType: info.contentType,
+    size: info.size,
   }
 
   const week = await getCurrentWeek(player.id)

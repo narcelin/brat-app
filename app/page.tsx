@@ -4,7 +4,7 @@ import { getCurrentWeek, getObjectiveRoster } from '../lib/db/queries'
 import { canSubmit } from '../lib/domain/submission-rules'
 import { ObjectiveCard } from '../components/ObjectiveCard'
 import { WeekStatus } from '../components/WeekStatus'
-import { SignInButton } from '@clerk/nextjs'
+import { SignIn } from '../components/SignIn'
 
 export default async function ThisWeekPage() {
   const access = await currentAccess()
@@ -20,9 +20,7 @@ export default async function ThisWeekPage() {
           <h1>Brat Olympics</h1>
           <p className="sub">Sign in to see this week&apos;s objectives.</p>
         </header>
-        <SignInButton mode="modal">
-          <button className="btn">Sign in</button>
-        </SignInButton>
+        <SignIn />
       </main>
     )
   }

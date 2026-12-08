@@ -1,8 +1,9 @@
-/** Deletes submission blobs that no database row references.
+/** Deletes submission files in Supabase Storage that no database row
+ *  references.
  *
- *  `addRandomSuffix` put every upload on a fresh key, so until the fix in
- *  "delete the blob a replacement leaves behind" every replaced proof left a
- *  file nobody could reach. This reclaims those. It is safe to re-run.
+ *  Every upload lands on a fresh key, and deletes outside production are
+ *  refused (lib/blob/discard.ts), so a failed cleanup or a dev/preview reset
+ *  can leave a file nobody can reach. This reclaims those. Safe to re-run.
  *
  *  DRY RUN BY DEFAULT. Pass --delete to actually remove anything.
  *
@@ -13,46 +14,51 @@
  *    node --env-file=.env.production.local scripts/sweep-orphan-blobs.mjs
  *    node --env-file=.env.production.local scripts/sweep-orphan-blobs.mjs --delete
  *
+ *  Needs DATABASE_URL, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY.
+ *
  *  Two deliberate safety properties:
  *
  *  1. Only keys under `submissions/` are ever considered. Avatars and
- *     anything else in the store are not listed and cannot be deleted.
+ *     anything else in the bucket are not listed and cannot be deleted.
  *  2. The referenced set is read from the database FIRST and must be
  *     non-empty before any delete runs. A failed or empty query would
  *     otherwise make every blob look orphaned and wipe the store.
  *  3. It refuses to run against any branch marked disposable — test or dev.
- *     There is one blob store shared by every branch, so a database whose
+ *     There is one bucket shared by every database, so a database whose
  *     rows have diverged would mark production's media as orphaned.
  */
-import { list, del } from '@vercel/blob'
-import { neon } from '@neondatabase/serverless'
+import { createClient } from '@supabase/supabase-js'
+import postgres from 'postgres'
 
-const PREFIX = 'submissions/'
+const BUCKET = 'brat-submissions' // lib/supabase/bucket.ts
+const PREFIX = 'submissions'
 const apply = process.argv.includes('--delete')
 
-const sql = neon(process.env.DATABASE_URL)
+const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 1 })
+const bucket = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {
+  auth: { persistSession: false },
+}).storage.from(BUCKET)
 
-// The blob store is shared: there is one store, and every branch's rows point
-// into it. Sweeping against a disposable branch would compute the orphan set
+// The bucket is shared: there is one, and every database's rows point into
+// it. Sweeping against a disposable database would compute the orphan set
 // from a database whose rows have diverged — deleting media that production
 // still references and can never get back. Only the real database may decide
 // what is unreferenced.
 //
-// Both markers are checked, not just the test one. The dev branch is the more
-// dangerous of the two here: it is seeded rather than copied, so it references
-// no production media at all, and the invocation this script documented until
-// recently (`--env-file=.env.development.local`) is now precisely the file
-// that points at it.
+// Both markers are checked, not just the test one. The dev database is the
+// more dangerous of the two here: it is seeded, so it references no
+// production media at all. The names are unqualified so the role's
+// search_path decides, the same schema the app itself reads.
 const marker = await sql`
-  SELECT to_regclass('public.test_branch_marker') AS test,
-         to_regclass('public.dev_branch_marker')  AS dev
+  SELECT to_regclass('test_branch_marker') AS test,
+         to_regclass('dev_branch_marker')  AS dev
 `
 const disposable = marker[0].test ? 'test' : marker[0].dev ? 'dev' : null
 if (disposable) {
   console.error(
     `Refusing to continue: DATABASE_URL points at the ${disposable} branch.\n` +
-    'There is only one blob store, shared by every branch, so sweeping from a\n' +
-    'disposable branch would delete media production still references. Re-run\n' +
+    'There is only one bucket, shared by every database, so sweeping from a\n' +
+    'disposable database would delete media production still references. Re-run\n' +
     'with the production env file.',
   )
   process.exit(1)
@@ -73,14 +79,23 @@ if (referenced.size === 0) {
   process.exit(1)
 }
 
-// Paginate: the store holds more than one page once a season is under way.
-const blobs = []
-let cursor
-do {
-  const page = await list({ prefix: PREFIX, cursor, limit: 1000 })
-  blobs.push(...page.blobs)
-  cursor = page.hasMore ? page.cursor : undefined
-} while (cursor)
+/** Paginated, since a season holds more than one page. Storage lists one folder level at a time: an entry with no id is a
+ *  folder, so walk into it. */
+async function listFiles(prefix) {
+  const out = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await bucket.list(prefix, { limit: 1000, offset })
+    if (error) throw error
+    for (const entry of data) {
+      const path = `${prefix}/${entry.name}`
+      if (entry.id === null) out.push(...(await listFiles(path)))
+      else out.push({ pathname: path, size: entry.metadata?.size ?? 0, uploadedAt: entry.created_at })
+    }
+    if (data.length < 1000) return out
+  }
+}
+
+const blobs = await listFiles(PREFIX)
 
 console.log(`blobs under ${PREFIX}: ${blobs.length}`)
 
@@ -103,7 +118,9 @@ if (!apply) {
 }
 
 for (const b of orphans) {
-  await del(b.url)
+  const { error } = await bucket.remove([b.pathname])
+  if (error) throw error
   console.log(`deleted ${b.pathname}`)
 }
+await sql.end()
 console.log(`\nDone. Reclaimed ${(bytes / 1024 / 1024).toFixed(1)} MB.`)

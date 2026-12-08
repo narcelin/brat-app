@@ -1,17 +1,14 @@
 'use client'
 
-import { useClerk } from '@clerk/nextjs'
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from './Avatar'
+import { supabaseBrowser } from '../lib/supabase/browser'
 
-/** Your brat IS the account button.
- *
- *  Clerk's <UserButton> renders its own avatar, which cannot be replaced with
- *  arbitrary markup — so using it meant two circles in the header, neither of
- *  which was the face everyone else identifies you by. This drives Clerk
- *  through its client API instead and keeps a single control. */
+/** Your brat IS the account button: one control, showing the face everyone
+ *  else identifies you by. */
 export function AccountMenu({ seed }: { seed: number }) {
-  const { openUserProfile, signOut } = useClerk()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -53,17 +50,13 @@ export function AccountMenu({ seed }: { seed: number }) {
           <a role="menuitem" href="/me">Change my brat</a>
           <button
             role="menuitem"
-            onClick={() => {
-              setOpen(false)
-              openUserProfile()
-            }}
-          >
-            Manage account
-          </button>
-          <button
-            role="menuitem"
             className="is-danger"
-            onClick={() => signOut({ redirectUrl: '/' })}
+            onClick={async () => {
+              setOpen(false)
+              await supabaseBrowser().auth.signOut()
+              router.replace('/')
+              router.refresh()
+            }}
           >
             Sign out
           </button>

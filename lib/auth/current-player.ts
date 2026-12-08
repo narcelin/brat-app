@@ -1,7 +1,9 @@
-import { currentUser } from '@clerk/nextjs/server'
+import { cache } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { sql } from '../db/client'
 import { parseSeed } from '../domain/avatar'
+import { usernameFromEmail } from '../domain/username'
+import { supabaseServer } from '../supabase/server'
 
 export interface Player {
   id: string
@@ -11,83 +13,80 @@ export interface Player {
   avatarSeed: number | null
 }
 
-interface ClerkUserFields {
+/** Who the session says is signed in. Supabase knows an id and a login
+ *  address and nothing else; the display name is chosen when the invite is
+ *  redeemed. */
+export interface Identity {
   id: string
-  fullName: string | null
+  /** Null for an account not made through Brat's username sign-in. */
   username: string | null
-  imageUrl: string | null
+  /** From the token's app_metadata, which only the server can set. */
+  role: string | null
 }
 
-/** Every player needs a non-empty display name — an unlabelled entry on a
- *  ballot is unvotable. */
-export function playerFromClerk(user: ClerkUserFields): Player {
-  return {
-    id: user.id,
-    displayName: user.fullName || user.username || 'Brat',
-    avatarUrl: user.imageUrl ?? null,
-    // Clerk knows nothing about avatars; the seed lives in our own table.
-    avatarSeed: null,
+/** Verified claims from the session cookie, or null when signed out.
+ *
+ *  getClaims() checks the token's signature, unlike getSession(), whose
+ *  contents a client can forge in its own cookie. Cached per request, so the
+ *  header, the page and the admin check share one verification. */
+export const currentIdentity = cache(async (): Promise<Identity | null> => {
+  const supabase = await supabaseServer()
+  const { data, error } = await supabase.auth.getClaims()
+  if (error || !data?.claims?.sub) return null
+  const claims = data.claims as {
+    sub: string
+    email?: string
+    app_metadata?: { role?: unknown }
   }
-}
+  const role = claims.app_metadata?.role
+  return {
+    id: claims.sub,
+    username: usernameFromEmail(claims.email),
+    role: typeof role === 'string' ? role : null,
+  }
+})
 
 /** Signed out, signed in without admission, or an admitted player.
  *
- *  The middle state exists because sign-up is public: holding a Clerk session
- *  proves only that someone made an account. A `users` row is admission, and
- *  redeeming an invite is the only way to get one. */
+ *  The middle state exists because sign-up is public: holding a session
+ *  proves only that someone made an account. A `users` row is
+ *  admission, and redeeming an invite is the only way to get one. */
 export type Access =
   | { state: 'signed-out' }
-  /** Carries the Clerk identity so the invite gate can build their row on
-   *  redemption without a second round trip to Clerk. */
-  | { state: 'unadmitted'; identity: Player }
-  | { state: 'player'; player: Player }
+  | { state: 'unadmitted'; identity: Identity }
+  | { state: 'player'; player: Player; identity: Identity }
 
-export async function currentAccess(): Promise<Access> {
-  const user = await currentUser()
-  if (!user) return { state: 'signed-out' }
+export const currentAccess = cache(async (): Promise<Access> => {
+  const identity = await currentIdentity()
+  if (!identity) return { state: 'signed-out' }
 
-  const player = playerFromClerk(user)
+  // A plain SELECT: this runs on every authenticated render. Rows are created
+  // only by redeeming an invite (lib/db/invites.ts), never here, so loading a
+  // page can never admit anyone.
+  const rows = (await sql`
+    SELECT display_name, avatar_url, avatar_seed FROM users WHERE id = ${identity.id}
+  `) as unknown as { display_name: string; avatar_url: string | null; avatar_seed: number | null }[]
 
-  // Read before write. This runs on every authenticated page render, so the
-  // common path must be a SELECT — an unconditional upsert would turn every
-  // page view into a database write and contend on the same row.
-  const existing = (await sql`
-    SELECT display_name, avatar_url, avatar_seed FROM users WHERE id = ${player.id}
-  `) as { display_name: string; avatar_url: string | null; avatar_seed: number | null }[]
-
-  const current = existing[0]
-
-  // No row means no admission. This used to INSERT here, which made every
-  // Clerk account a player the moment it loaded any page — harmless while
-  // sign-up was restricted, and an open door the moment it was not. Rows are
-  // now created only by redeeming an invite. Players who predate invites
-  // already have rows and are unaffected.
-  if (!current) {
-    return { state: 'unadmitted', identity: player }
-  }
-
-  // Clerk stays the source of truth for name and picture, so a rename there
-  // follows through. UPDATE, never INSERT: this path must not be able to
-  // admit anyone.
-  if (current.display_name !== player.displayName || current.avatar_url !== player.avatarUrl) {
-    await sql`
-      UPDATE users
-      SET display_name = ${player.displayName}, avatar_url = ${player.avatarUrl}
-      WHERE id = ${player.id}
-    `
-  }
+  const row = rows[0]
+  if (!row) return { state: 'unadmitted', identity }
 
   return {
     state: 'player',
-    player: { ...player, avatarSeed: parseSeed(current.avatar_seed) },
+    identity,
+    player: {
+      id: identity.id,
+      displayName: row.display_name,
+      avatarUrl: row.avatar_url,
+      avatarSeed: parseSeed(row.avatar_seed),
+    },
   }
-}
+})
 
 /** The admitted player, or null.
  *
- *  Null now covers both signed-out and signed-in-without-admission. API routes
- *  want exactly that — neither may call them — so they are unchanged. Pages
- *  that need to tell the two apart should use `requirePlayer`. */
+ *  Null covers both signed-out and signed-in-without-admission. API routes
+ *  want exactly that — neither may call them. Pages that need to tell the two
+ *  apart should use `requirePlayer`. */
 export async function currentPlayer(): Promise<Player | null> {
   const access = await currentAccess()
   return access.state === 'player' ? access.player : null

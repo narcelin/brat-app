@@ -1,8 +1,8 @@
-import { get } from '@vercel/blob'
 import { NextResponse } from 'next/server'
 import { currentPlayer } from '../../../../lib/auth/current-player'
 import { findMediaOwner } from '../../../../lib/db/media'
 import { canViewSubmission } from '../../../../lib/domain/submission-rules'
+import { mediaBucket } from '../../../../lib/supabase/admin'
 
 export async function GET(
   request: Request,
@@ -49,52 +49,42 @@ export async function GET(
 
   // iOS Safari refuses to play a <video> element unless the server supports
   // byte-range requests (a 206 with Content-Range) — so the incoming Range
-  // header, if any, is forwarded to the blob store and the upstream's
+  // header, if any, is forwarded to Storage and the upstream's
   // partial-content response is passed back faithfully. Range handling only
   // happens here, after every guard above has already decided the caller
   // gets *some* bytes.
-  const range = request.headers.get('range')
-  const blob = await get(owner.mediaPathname, {
-    access: 'private',
-    ...(range ? { headers: { range } } : {}),
-  })
-  if (!blob) {
+  //
+  // The signed URL lives for a minute and never leaves this function: handing
+  // it to the browser would let a player share proof past the reveal rule.
+  const { data: signed, error } = await mediaBucket().createSignedUrl(owner.mediaPathname, 60)
+  if (error || !signed) {
     return notFound()
   }
 
-  const commonHeaders = {
-    // Per-player authorisation decides this response, so it must never land
-    // in a shared cache.
-    'Cache-Control': 'private, no-store',
-    // Advertised unconditionally, even on a first, un-ranged request, so the
-    // browser knows it can come back with a Range header.
-    'Accept-Ranges': 'bytes',
+  const range = request.headers.get('range')
+  const upstream = await fetch(signed.signedUrl, {
+    headers: range ? { range } : {},
+    cache: 'no-store',
+  }).catch(() => null)
+
+  if (!upstream || (upstream.status !== 200 && upstream.status !== 206) || !upstream.body) {
+    return notFound()
   }
 
-  // The SDK collapses any 2xx upstream response (206 partial content
-  // included) into `statusCode: 200` — the true status only survives in the
-  // raw headers, so a Content-Range header is what actually distinguishes a
-  // partial response from a full one.
-  if (blob.statusCode === 200) {
-    const contentRange = blob.headers.get('content-range')
-    const contentLength = blob.headers.get('content-length')
-    return new NextResponse(blob.stream, {
-      status: contentRange ? 206 : 200,
-      headers: {
-        ...commonHeaders,
-        'Content-Type': blob.headers.get('content-type') ?? 'application/octet-stream',
-        ...(contentRange ? { 'Content-Range': contentRange } : {}),
-        ...(contentLength ? { 'Content-Length': contentLength } : {}),
-      },
-    })
-  }
-
-  // statusCode === 304: the upstream had nothing new to send. `stream` is
-  // null here — passing a null body into a 200 response would silently
-  // serve an empty video, so this is forwarded as its own bodyless 304
-  // instead.
-  return new NextResponse(null, {
-    status: 304,
-    headers: commonHeaders,
+  const contentRange = upstream.headers.get('content-range')
+  const contentLength = upstream.headers.get('content-length')
+  return new NextResponse(upstream.body, {
+    status: upstream.status,
+    headers: {
+      // Per-player authorisation decides this response, so it must never land
+      // in a shared cache.
+      'Cache-Control': 'private, no-store',
+      // Advertised unconditionally, even on a first, un-ranged request, so the
+      // browser knows it can come back with a Range header.
+      'Accept-Ranges': 'bytes',
+      'Content-Type': upstream.headers.get('content-type') ?? 'application/octet-stream',
+      ...(contentRange ? { 'Content-Range': contentRange } : {}),
+      ...(contentLength ? { 'Content-Length': contentLength } : {}),
+    },
   })
 }

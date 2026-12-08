@@ -57,18 +57,22 @@ export function submissionPathnamePrefix(objectiveId: number, playerId: string):
   return `submissions/${objectiveId}/${playerId}/`
 }
 
-/** The exact key a client is allowed to upload to for this objective. */
+/** The key the upload route signs for this objective. `suffix` makes every
+ *  upload a new key, so replacing proof never overwrites the file the
+ *  current row still points at until the new row has committed. */
 export function submissionPathname(
   objectiveId: number,
   playerId: string,
   extension: string,
+  suffix: string,
 ): string {
   const ext = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin'
-  return `${submissionPathnamePrefix(objectiveId, playerId)}proof.${ext}`
+  const tail = suffix.replace(/[^a-z0-9]/gi, '').toLowerCase()
+  return `${submissionPathnamePrefix(objectiveId, playerId)}proof${tail ? `-${tail}` : ''}.${ext}`
 }
 
 /** True when `pathname` is a plain filename inside this player's own
- *  directory for this objective. `addRandomSuffix` appends to the *filename*,
+ *  directory for this objective. The random suffix is part of the *filename*,
  *  so a suffixed key still matches. Anything with a further path segment, or
  *  under another player's or objective's prefix, is rejected — a client must
  *  not be able to claim a key it did not upload. */
@@ -173,12 +177,12 @@ export function validateSubmissionRequest(
 /** Which blob, if any, a replacement has left orphaned.
  *
  *  Replacing proof repoints the row at a new key and abandons the old one:
- *  `addRandomSuffix` means every upload lands somewhere new, so without this
+ *  the upload route's random suffix means every upload lands somewhere new, so without this
  *  every replacement leaks a file that nothing references and nobody can
- *  reach — paid for in storage and, being a private store, never reclaimed.
+ *  reach — paid for in storage and, being a private bucket, never reclaimed.
  *
  *  The equality check is the whole point of this being a function. If
- *  `addRandomSuffix` is ever turned off, a replacement reuses the same key,
+ *  the suffix is ever dropped, a replacement reuses the same key,
  *  and deleting "the old one" would delete the media the row now points at —
  *  a submission that looks intact in the database and 404s for every viewer.
  *  Returning null is always safe; returning the current pathname never is. */
