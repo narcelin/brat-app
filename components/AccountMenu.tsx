@@ -48,6 +48,7 @@ export function AccountMenu({ seed }: { seed: number }) {
               root layout, which Next does not re-render on a soft nav, so the
               avatar here would keep the old face after a re-roll. */}
           <a role="menuitem" href="/me">Change my brat</a>
+          <a role="menuitem" href="/suggest">Suggest a challenge</a>
           <button
             role="menuitem"
             className="is-danger"

@@ -168,3 +168,21 @@ CREATE TABLE IF NOT EXISTS invite_redemptions (
 );
 
 CREATE INDEX IF NOT EXISTS invite_redemptions_code_idx ON invite_redemptions (code);
+
+-- Challenge ideas from players. An admin approves one into a week, where it
+-- replaces that slot's objective, or denies it. A suggestion never becomes an
+-- objective on its own: the week keeps exactly three, one per tier.
+CREATE TABLE IF NOT EXISTS suggestions (
+  id           SERIAL PRIMARY KEY,
+  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title        TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 80),
+  description  TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 300),
+  tier         TEXT NOT NULL CHECK (tier IN ('easy', 'hard', 'unhinged')),
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'denied')),
+  -- The objective it became, once approved.
+  objective_id INTEGER REFERENCES objectives(id) ON DELETE SET NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at   TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS suggestions_status_idx ON suggestions (status);

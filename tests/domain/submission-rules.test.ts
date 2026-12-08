@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canSubmit, canViewSubmission } from '../../lib/domain/submission-rules'
+import { canDeleteOwnSubmission, canSubmit, canViewSubmission } from '../../lib/domain/submission-rules'
 
 describe('canSubmit', () => {
   it('allows submitting only while the submission window is open', () => {
@@ -38,5 +38,19 @@ describe('canViewSubmission', () => {
 
   it('hides everything before the drop, including your own', () => {
     expect(canViewSubmission('PENDING', 'alice', 'alice')).toBe(false)
+  })
+})
+
+describe('canDeleteOwnSubmission', () => {
+  it('allows deleting only while submissions are open', () => {
+    expect(canDeleteOwnSubmission('SUBMITTING')).toBe(true)
+  })
+
+  // After reveal, ballots are built around the entrant list; pulling an entry
+  // would change what people already voted on.
+  it('refuses once voting has opened, and after the week closes', () => {
+    for (const state of ['PENDING', 'VOTING', 'CLOSED'] as const) {
+      expect(canDeleteOwnSubmission(state), state).toBe(false)
+    }
   })
 })

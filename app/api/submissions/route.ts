@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { currentPlayer } from '../../../lib/auth/current-player'
 import { getCurrentWeek } from '../../../lib/db/queries'
-import { sql } from '../../../lib/db/client'
+import { sql, transaction } from '../../../lib/db/client'
+import { canDeleteOwnSubmission } from '../../../lib/domain/submission-rules'
 import {
   isOwnSubmissionPathname,
   supersededPathname,
@@ -122,4 +123,60 @@ export async function POST(request: Request) {
   if (orphan) await discardMedia(orphan)
 
   return NextResponse.json({ id: rows[0].id })
+}
+
+/** Takes the signed-in player's own proof down for one objective.
+ *
+ *  Only while submissions are open (canDeleteOwnSubmission). Deletes the row,
+ *  every vote cast for it, and then its file. Votes reference objectives and
+ *  users, not submissions, so they do not cascade — left behind they would
+ *  score proof that no longer exists. None should exist while submissions are
+ *  open; they are deleted anyway so a forced state change can never strand
+ *  them. */
+export async function DELETE(request: Request) {
+  const player = await currentPlayer()
+  if (!player) {
+    return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
+  }
+
+  const body = (await request.json().catch(() => null)) as { objectiveId?: unknown } | null
+  const objectiveId = body?.objectiveId
+  if (typeof objectiveId !== 'number' || !Number.isInteger(objectiveId)) {
+    return NextResponse.json({ error: 'Invalid objective id' }, { status: 400 })
+  }
+
+  // The window is judged by the server's own reading of the week, the same
+  // one that decides whether a submission is accepted.
+  const week = await getCurrentWeek(player.id)
+  if (!week || !week.objectives.some((o) => o.id === objectiveId)) {
+    return NextResponse.json({ error: 'Objective is not in the current week' }, { status: 400 })
+  }
+  if (!canDeleteOwnSubmission(week.state)) {
+    return NextResponse.json(
+      { error: 'Voting has started, so proof can no longer be deleted.' },
+      { status: 403 },
+    )
+  }
+
+  const deleted = await transaction(async (tx) => {
+    await tx`
+      DELETE FROM votes
+      WHERE objective_id = ${objectiveId} AND submission_user_id = ${player.id}
+    `
+    const rows = (await tx`
+      DELETE FROM submissions
+      WHERE objective_id = ${objectiveId} AND user_id = ${player.id}
+      RETURNING media_pathname
+    `) as unknown as { media_pathname: string | null }[]
+    return rows[0] ?? null
+  })
+
+  if (!deleted) {
+    return NextResponse.json({ error: 'Nothing to delete' }, { status: 404 })
+  }
+
+  // After the commit, best-effort, same as a replacement.
+  if (deleted.media_pathname) await discardMedia(deleted.media_pathname)
+
+  return NextResponse.json({ ok: true })
 }
