@@ -143,11 +143,11 @@ export function SubmitFlow({
         return
       }
 
-      // refresh() clears the client Router Cache, so this must run BEFORE the
-      // navigation — otherwise '/' can render from a cached payload that still
-      // shows the objective as unsubmitted.
+      // Stay on this challenge: close the camera sheet and re-render the page
+      // so the new proof shows in place. Sending the player home after a
+      // replace made them dig back in to check what they had just posted.
       router.refresh()
-      router.push('/')
+      onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed')
     } finally {

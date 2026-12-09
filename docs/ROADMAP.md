@@ -216,6 +216,11 @@ a full season reset.
       this week / vote / standings — on every signed-in page (2026-10-28)
 - [ ] Archive feed of past weeks
 - [ ] Reactions on submissions
+- [x] **Snappier navigation.** 2026-12-08. A loading spinner shows the moment
+      a tab or link is tapped; the admin page runs its reads in parallel; the
+      Vercel functions run in Cleveland (`cle1`), next to the Supabase database
+      in us-east-2. Posting or replacing proof now keeps you on that
+      challenge's page instead of sending you home.
 - [ ] Push notifications on drop and reveal
 - [ ] Egress mitigations reviewed against real usage
 

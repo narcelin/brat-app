@@ -30,10 +30,24 @@ export default async function AdminPage() {
     )
   }
 
-  const turnout = await getTurnout(week.id)
-
   const now = new Date()
-  const invites = await listInvites()
+  // Independent reads, so they go out together: one after another they cost
+  // a database round trip each, and this page was the slowest in the app.
+  const [turnout, invites, [counts], [pending, slots], [demo]] = await Promise.all([
+    getTurnout(week.id),
+    listInvites(),
+    sql`
+      SELECT count(*)::int AS submissions
+      FROM submissions s
+      JOIN objectives o ON o.id = s.objective_id
+      JOIN weeks w ON w.id = o.week_id
+      JOIN seasons se ON se.id = w.season_id AND se.is_active
+    ` as unknown as Promise<{ submissions: number }[]>,
+    Promise.all([listPendingSuggestions(), listReplaceableSlots(now)]),
+    sql`
+      SELECT count(*)::int AS players FROM users WHERE id LIKE ${DEMO_PREFIX + '%'}
+    ` as unknown as Promise<{ players: number }[]>,
+  ])
   const inviteViews = invites.map((i) => ({
     code: i.code,
     expiresAt: i.expiresAt.toISOString().slice(0, 10),
@@ -48,19 +62,6 @@ export default async function AdminPage() {
   const host = (await headers()).get('host') ?? 'brats.anico.dev'
   const origin = `https://${host}`
 
-  const [counts] = (await sql`
-    SELECT count(*)::int AS submissions
-    FROM submissions s
-    JOIN objectives o ON o.id = s.objective_id
-    JOIN weeks w ON w.id = o.week_id
-    JOIN seasons se ON se.id = w.season_id AND se.is_active
-  `) as { submissions: number }[]
-
-  const [pending, slots] = await Promise.all([listPendingSuggestions(), listReplaceableSlots(now)])
-
-  const [demo] = (await sql`
-    SELECT count(*)::int AS players FROM users WHERE id LIKE ${DEMO_PREFIX + '%'}
-  `) as unknown as { players: number }[]
 
   return (
     <main className="screen">

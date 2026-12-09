@@ -1065,3 +1065,13 @@ footer { margin-top: auto; }
 .tier-pick .btn { text-align: center; padding-left: 8px; padding-right: 8px; }
 .suggestion { padding: 12px 0; border-top: 1px solid rgba(0,0,0,.12); }
 .suggestion:first-of-type { border-top: 0; }
+
+/* Route loading indicator (app/loading.tsx). */
+.page-loading { display: flex; justify-content: center; padding: 4rem 0; }
+.page-loading-dot {
+  width: 2.25rem; height: 2.25rem; border-radius: 50%;
+  border: 3px solid currentColor; border-right-color: transparent;
+  opacity: 0.6; animation: page-spin 0.7s linear infinite;
+}
+@keyframes page-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .page-loading-dot { animation-duration: 2s; } }
