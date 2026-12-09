@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from './Avatar'
@@ -48,7 +49,9 @@ export function AccountMenu({ seed }: { seed: number }) {
               root layout, which Next does not re-render on a soft nav, so the
               avatar here would keep the old face after a re-roll. */}
           <a role="menuitem" href="/me">Change my brat</a>
-          <a role="menuitem" href="/suggest">Suggest a challenge</a>
+          <Link role="menuitem" href="/suggest" onClick={() => setOpen(false)}>
+            Suggest a challenge
+          </Link>
           <button
             role="menuitem"
             className="is-danger"
